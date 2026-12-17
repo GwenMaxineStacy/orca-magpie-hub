@@ -37,7 +37,9 @@ export function aggregate(data, hidden) {
   const groups = new Map();
   for (const item of data) {
     const { provider, kind, name, plan = "", user = "" } = item;
-    if (hidden.includes([provider, user, plan].join("|"))) continue;
+    // Magpie uses the literal card type "plan" for subscriptions, including Free and Team.
+    const cardType = kind === "subscription" ? "plan" : plan;
+    if (hidden.includes([provider, user, cardType].join("|"))) continue;
     const key = JSON.stringify([provider, kind, kind === "balance" ? "" : plan]);
     if (!groups.has(key))
       groups.set(key, { key, provider, kind, name, plan, accounts: [], windows: [] });

@@ -17,7 +17,12 @@ const account = (user, remaining, plan = "team") => ({
   ],
 });
 const accounts = [account("a", 0), account("b", 99), account("c", 100, "free")];
-const hidden = ["codex|c|free"];
+const hidden = ["codex|c|plan"];
+test("只隐藏选中的订阅卡，同套餐的其他账号仍可见", () => {
+  const groups = aggregate([...accounts, account("d", 60, "free")], hidden);
+  const free = groups.find((group) => group.plan === "free");
+  assert.deepEqual(free.accounts.map((item) => item.user), ["d"]);
+});
 test("隐藏账号先过滤，同订阅各周期各自平均，保留零值", () => {
   const groups = aggregate(accounts, hidden);
   assert.equal(groups.length, 1);

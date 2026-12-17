@@ -7,12 +7,116 @@ import { promisify } from "node:util";
 
 const program = join(homedir(), "AppData/Local/Programs/magpie/magpie.exe");
 const settings = join(homedir(), ".config/magpie/settings.json");
+// Magpie v0.1.6636 internal/provider/{subscription_usage,presets}.go
 const labels = {
   codex: "GPT",
-  "bailian-token-plan": "百炼",
-  deepseek: "DS",
+  "chatgpt-api": "GPT API",
+  claude: "Claude",
+  cursor: "Cursor",
+  grok: "Grok",
+  copilot: "Copilot",
+  kiro: "Kiro",
+  zcode: "ZCode",
+  workbuddy: "WB",
+  "workbuddy-ai": "WB AI",
+  "commandcode-plan": "CmdPlan",
+  qoder: "Qoder",
+  "qoder-cn": "QoderCN",
+  zed: "Zed",
+  devin: "Devin",
+  factory: "Factory",
+  "mimo-app": "MiMo App",
+  gemini: "Gemini",
+  antigravity: "AGY",
+  anthropic: "Anth",
   openai: "OAI",
+  google: "Gem API",
   "google-vertex": "Vertex",
+  deepseek: "DS",
+  xai: "xAI",
+  meta: "Meta",
+  moonshot: "Kimi",
+  "moonshot-cn": "KimiCN",
+  "kimi-code": "KimiCode",
+  "kimi-code-cn": "KimiCodeCN",
+  zhipu: "GLM",
+  zai: "Z.ai",
+  minimax: "MM",
+  "minimax-cn": "MMCN",
+  stepfun: "Step",
+  "stepfun-cn": "阶跃",
+  xiaomi: "MiMo",
+  longcat: "LC",
+  teleai: "TeleAI",
+  "baidu-qianfan": "千帆",
+  "tencent-cloud": "腾讯云",
+  huaweicloud: "华为云",
+  volcengine: "火山",
+  qwen: "Qwen",
+  "qwen-cn": "千问",
+  "qwen-token-plan": "QwenPlan",
+  "bailian-token-plan": "百炼",
+  "alibaba-token-plan": "阿里云",
+  "qwencloud-token-plan": "千问云Plan",
+  qwencloud: "千问云",
+  mistral: "Mistral",
+  voyage: "Voyage",
+  groq: "Groq",
+  bedrock: "AWS",
+  "bedrock-mantle": "Mantle",
+  azure: "Azure",
+  "ollama-cloud": "Ollama云",
+  nous: "Nous",
+  openrouter: "OR",
+  vercel: "Vercel",
+  gmicloud: "GMI",
+  nebius: "Nebius",
+  synthetic: "Synth",
+  aiand: "ai&",
+  "opencode-go": "OC Go",
+  clinepass: "Cline",
+  "opencode-zen": "OC Zen",
+  kilo: "Kilo",
+  commandcode: "CmdCode",
+  together: "Together",
+  fireworks: "FW",
+  "fireworks-nexus": "FW Nexus",
+  siliconflow: "硅基",
+  nvidia: "NIM",
+  modelscope: "魔搭",
+  aihubmix: "AHM",
+  pipellm: "Pipe",
+  "302ai": "302",
+  cherryin: "Cherry",
+  yylx: "鱼鱼",
+  aigocode: "AIGo",
+  typesafe: "Jev",
+  "vercel-jev": "Vercel Jev",
+  "cloudflare-jev": "CF Jev",
+  "bailian-decision": "百炼决策",
+  "qwen-decision": "千问决策",
+  "volcengine-decision": "火山决策",
+  "perplexity-decision": "PPLX",
+  ollama: "Ollama",
+  lmstudio: "LMS",
+  omlx: "oMLX",
+  gpustack: "GPUStack",
+  "mlx-serve": "MLX",
+  llamacpp: "llama.cpp",
+  "remote-magpie": "远程喜鹊",
+};
+const gptPlans = {
+  free: "GPT Free",
+  go: "GPT Go",
+  plus: "GPT Plus",
+  team: "GPT Team",
+  prolite: "Pro10x",
+  pro: "Pro20x",
+  promax: "Pro50x",
+  self_serve_business_prolite: "GPT Business",
+  self_serve_business_usage_based: "GPT Business 按量",
+  enterprise: "GPT Enterprise",
+  edu: "GPT Edu",
 };
 const units = {
   "5 hours": "5 小时",
@@ -98,13 +202,30 @@ export function aggregate(data, hidden) {
   return [...groups.values()];
 }
 
+function statusLabel(group, groups) {
+  const { provider, kind, plan } = group;
+  const name = Object.hasOwn(labels, provider) ? labels[provider] : group.name || provider;
+  if (!groups.some((other) => other !== group && other.provider === provider)) return name;
+  if (kind === "balance") return name + " API";
+  if (!plan) return name;
+  const key = plan.toLowerCase();
+  if (provider === "codex" && Object.hasOwn(gptPlans, key)) return gptPlans[key];
+  return name + " " + plan;
+}
+
 export function statusItems(state) {
   const { groups, problem, online, busy } = state;
   const items = groups.map((g) => {
-    const value = g.windows[0]?.remaining;
-    const name = labels[g.provider] || g.name;
-    const multiple = groups.some((other) => other !== g && other.provider === g.provider);
-    const label = multiple ? name + " " + (g.kind === "balance" ? "API" : g.plan) : name;
+    const periods = g.provider === "codex" && g.kind === "subscription"
+      ? g.windows.filter((w) => w.name === "5 小时" || w.name === "7 天")
+      : [];
+    const display = periods.length
+      ? periods.map((w) => w.remaining + "%").join(" ")
+      : g.value;
+    const value = periods.length
+      ? Math.min(...periods.map((w) => w.remaining))
+      : g.windows[0]?.remaining;
+    const label = statusLabel(g, groups);
     const warnings = g.accounts.filter((a) => a.error).length;
     const details = g.windows.map((w) => {
       const minutes = Math.ceil((w.reset - Date.now()) / 60000);
@@ -133,7 +254,7 @@ export function statusItems(state) {
       .filter(Boolean)
       .join(" · ");
     return {
-      text: (label + " " + g.value).slice(0, 64),
+      text: (label + " " + display).slice(0, 64),
       tooltip: hint.slice(0, 239) + " · 点击刷新全部额度",
       tone: value === 0 ? "danger" : warnings || problem || value < 20 ? "warning" : "neutral",
     };

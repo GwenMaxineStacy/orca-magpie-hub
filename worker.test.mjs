@@ -95,7 +95,43 @@ test("隐藏账号先过滤，同订阅各周期各自平均，保留零值", ()
     [49.5, 85],
   );
   assert.equal(aggregate(accounts, []).length, 2);
-  assert.equal(statusItems({ groups, online: true })[0].text, "GPT 49.5%");
+  assert.equal(statusItems({ groups, online: true })[0].text, "GPT 49.5% 85%");
+});
+test("GPT 独立显示各周期，周额度耗尽时提示，缺失时省略", () => {
+  const item = account("a", 80);
+  const status = () => statusItems({ groups: aggregate([item], []), online: true })[0];
+  item.windows[1].remaining = 0;
+  item.windows.reverse();
+  assert.equal(status().text, "GPT 80% 0%");
+  assert.equal(status().tone, "danger");
+  item.windows.pop();
+  assert.equal(status().text, "GPT 0%");
+  item.windows = [{ name: "5 hours", remaining: 80 }];
+  assert.equal(status().text, "GPT 80%");
+});
+test("可见的 GPT 套餐分别标名，同档账号按周期汇总", () => {
+  const data = ["go", "plus", "team", "prolite", "pro", "promax"].map(
+    (plan, i) => account(plan, 10 * (i + 1), plan),
+  );
+  data.push(account("second", 60, "plus"));
+  const items = statusItems({ groups: aggregate(data, []), online: true });
+  assert.deepEqual(items.map((item) => item.text), [
+    "GPT Go 10% 85%",
+    "GPT Plus 40% 85%",
+    "GPT Team 30% 85%",
+    "Pro10x 40% 85%",
+    "Pro20x 50% 85%",
+    "Pro50x 60% 85%",
+  ]);
+});
+test("按供应商 ID 简写，未知和自定义来源显示全名", () => {
+  const data = [
+    { provider: "openrouter", name: "OpenRouter" },
+    { provider: "custom-1", name: "我的模型服务" },
+    { provider: "constructor", name: "Custom Provider" },
+  ].map((entry) => ({ ...entry, kind: "balance", balance: "¥2" }));
+  const items = statusItems({ groups: aggregate(data, []), online: true });
+  assert.deepEqual(items.map((item) => item.text), ["OR ¥2", "我的模型服务 ¥2", "Custom Provider ¥2"]);
 });
 test("来源独立，缺失读数和错误不会变成零", () => {
   const groups = aggregate(

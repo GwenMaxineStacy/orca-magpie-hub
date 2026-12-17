@@ -1,0 +1,80 @@
+{
+  "manifestVersion": 2,
+  "id": "magpie-hub",
+  "name": "Magpie Hub",
+  "description": "查看本机 Magpie 额度、用量和请求路由，点击底栏额度刷新。",
+  "version": "1.0.0",
+  "engines": {
+    "orca": ">=1.4.300"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "hub",
+        "title": "Magpie Hub",
+        "icon": "gauge",
+        "entry": "panel.html",
+        "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "refresh",
+        "title": "刷新 Magpie 额度"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "quota-0",
+        "text": "…",
+        "alignment": "right",
+        "command": "refresh"
+      },
+      {
+        "id": "quota-1",
+        "text": "…",
+        "alignment": "right",
+        "command": "refresh"
+      },
+      {
+        "id": "quota-2",
+        "text": "…",
+        "alignment": "right",
+        "command": "refresh"
+      },
+      {
+        "id": "quota-3",
+        "text": "…",
+        "alignment": "right",
+        "command": "refresh"
+      },
+      {
+        "id": "quota-4",
+        "text": "…",
+        "alignment": "right",
+        "command": "refresh"
+      },
+      {
+        "id": "quota-5",
+        "text": "…",
+        "alignment": "right",
+        "command": "refresh"
+      },
+      {
+        "id": "quota-6",
+        "text": "…",
+        "alignment": "right",
+        "command": "refresh"
+      },
+      {
+        "id": "quota-7",
+        "text": "…",
+        "alignment": "right",
+        "command": "refresh"
+      }
+    ]
+  }
+}

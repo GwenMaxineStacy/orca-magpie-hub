@@ -1,0 +1,245 @@
+:root {
+  color-scheme: light dark;
+  --bg: var(--orca-background, light-dark(#fafafa, #1e1f23));
+  --soft: color-mix(in srgb, currentColor 6%, transparent);
+  --border: color-mix(in srgb, currentColor 11%, transparent);
+  --blue: light-dark(#4156b8, #acbaff);
+}
+:root.dark {
+  color-scheme: dark;
+}
+:root.light {
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    13px/1.5 "Segoe UI",
+    "Microsoft YaHei UI",
+    sans-serif;
+  background: var(--bg);
+  color: var(--orca-foreground, light-dark(#25262b, #ececf0));
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+header {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  padding: 10px 10px 0;
+  border-bottom: 1px solid var(--border);
+  z-index: 1;
+}
+.row,
+nav,
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.row > * {
+  min-width: 0;
+}
+.row > strong {
+  flex: 1;
+}
+header strong {
+  white-space: nowrap;
+}
+.push,
+.right {
+  margin-left: auto;
+}
+.right {
+  text-align: right;
+}
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: var(--soft);
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 9px;
+}
+button:hover,
+button.selected,
+summary:hover {
+  background: var(--border);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+#refresh {
+  font-size: 18px;
+  line-height: 19px;
+}
+nav {
+  margin-top: 8px;
+  gap: 0;
+}
+nav button,
+.choices button {
+  flex: 1;
+  background: transparent;
+  padding: 7px 1px;
+  opacity: 0.75;
+}
+nav button {
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+button.active {
+  color: var(--blue);
+  border-color: currentColor;
+  opacity: 1;
+}
+.choices {
+  background: var(--soft);
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+.choices button {
+  padding: 3px;
+}
+.selected {
+  opacity: 1 !important;
+  font-weight: 600;
+}
+main,
+.chain,
+.group,
+.account {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+main,
+footer,
+#notice:not(:empty) {
+  padding: 10px;
+}
+footer,
+small {
+  display: block;
+  opacity: 0.72;
+  font-size: 12px;
+}
+details,
+article {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+}
+article,
+summary,
+.chain {
+  padding: 10px;
+}
+article,
+summary {
+  background: var(--soft);
+}
+summary {
+  cursor: pointer;
+  list-style: none;
+  position: relative;
+  padding-right: 28px;
+  border-radius: 9px;
+}
+summary:after {
+  content: "›";
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  font-size: 16px;
+}
+details[open] > summary:after {
+  transform: rotate(90deg);
+}
+.account {
+  margin: 7px;
+  gap: 4px;
+  background: transparent;
+}
+.account .row > strong {
+  flex: initial;
+}
+.account .row > progress {
+  flex: 1;
+  width: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
+  gap: 9px;
+}
+.metric > * {
+  display: block;
+}
+progress {
+  width: 100%;
+  height: 5px;
+  display: block;
+  margin: 6px 0;
+  appearance: none;
+  border: 0;
+}
+progress::-webkit-progress-bar {
+  background: var(--border);
+  border-radius: 10px;
+}
+progress::-webkit-progress-value {
+  background: var(--blue);
+  border-radius: 10px;
+}
+progress.low::-webkit-progress-value {
+  background: #de8c49;
+}
+.badge {
+  background: var(--border);
+  padding: 0 7px;
+  border-radius: 12px;
+}
+canvas {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.green {
+  color: light-dark(#067451, #7cd6af);
+  opacity: 1;
+}
+.warn,
+#notice {
+  color: light-dark(#ab4513, #ffb389);
+}
+.speed {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.6px;
+  color: var(--blue);
+  margin: 12px 0;
+}
+.chain .chain,
+article .chain {
+  padding: 0;
+}
+@media (max-width: 280px) {
+  header .row {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  nav {
+    font-size: 11px;
+  }
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

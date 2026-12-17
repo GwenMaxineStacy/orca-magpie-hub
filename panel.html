@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="stylesheet" href="panel.css" />
+    <title>Magpie Hub</title>
+  </head>
+  <body>
+    <header>
+      <div class="row">
+        <strong>Magpie Hub</strong><small id="online">连接中</small
+        ><button class="push" id="launch">打开</button
+        ><button id="refresh" aria-label="刷新" title="刷新当前数据">↻</button>
+      </div>
+      <nav>
+        <button data-tab="quota">额度余额</button><button data-tab="speed">速度用量</button
+        ><button data-tab="routes">请求与路由</button>
+      </nav>
+    </header>
+    <div id="notice" role="status"></div>
+    <main></main>
+    <footer></footer>
+    <script src="icons.js"></script>
+    <script src="panel.js"></script>
+  </body>
+</html>

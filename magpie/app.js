@@ -17258,9 +17258,9 @@ if (mode === "panel") document.addEventListener("visibilitychange", () => {
 const profBtn = $("#profBtn"), profBox = $(".profiles");
 function placeProfiles() {
   if (!profBox.classList.contains("open")) return;
-  const r = profBtn.getBoundingClientRect(), top = $("#ptabs").getBoundingClientRect().bottom;
-  profBox.style.bottom = Math.round(innerHeight - r.top + 6) + "px";
-  profBox.style.maxHeight = Math.max(120, Math.round(r.top - 6 - top - 4)) + "px";
+  const top = Math.round(profBtn.getBoundingClientRect().bottom + 6);
+  profBox.style.top = top + "px";
+  profBox.style.maxHeight = Math.max(0, innerHeight - top - 8) + "px";
 }
 function openProfiles() {
   profBox.classList.add("open");

@@ -17,9 +17,37 @@ body.panel #view-agents {
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-body.panel #quit, body.panel #ptabs [data-ptab="art"] {
+body.panel #open, body.panel #quit, body.panel #ptabs [data-ptab="art"] {
   display: none;
 }
+body.panel .top #openMain {
+  display: flex;
+  padding: 0;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+body.panel .top #openMain:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+body.panel .actions .prof-btn { margin: 0; }
+body.panel .actions .prof-btn em.cur { max-width: 12vw; }
+body.panel .profiles.open { transform-origin: right top; }
+body.panel .foot { display: contents; }
+body.panel .foot .status:empty { display: none; }
+body.panel .foot .status:not(:empty):not(.lift) {
+  position: fixed;
+  z-index: 21;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+body.panel .foot .status:not(.err):not(.warn) { pointer-events: none; }
 @media (max-width: 420px) {
   body.panel .pu-tot .blk { padding: 6px 4px; }
   body.panel .pu-tot .v { font-size: clamp(11px, 3.6vw, 15px); }

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { attachPanel } from "./bridge.mjs";
 import assert from "node:assert/strict";
 import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs/promises";
@@ -18,6 +19,42 @@ const account = (user, remaining, plan = "team") => ({
 });
 const accounts = [account("a", 0), account("b", 99), account("c", 100, "free")];
 const hidden = ["codex|c|plan"];
+test("多个侧栏共享服务，分段读取路由，最后一个关闭才退出", async (t) => {
+  const handlers = {};
+  let starts = 0;
+  let exits = 0;
+  const text = JSON.stringify({ routes: [{ model: "路由".repeat(180000) }] });
+  const stop = attachPanel({
+    panels: { handle(name, fn) { handlers[name] = fn; } },
+  }, "mock", async () => {
+    starts++;
+    return {
+      alive: () => true,
+      request: async () => new Response(JSON.stringify({
+        routes: [{ model: "路由".repeat(180000), prompt: "private" }],
+      })),
+      close: async () => { exits++; },
+    };
+  });
+  t.after(stop);
+  const [first] = await Promise.all(["one", "two"].map(id =>
+    handlers.tray({ id, path: "gateway/trace?after=0" })
+  ));
+  assert.equal(starts, 1);
+  let { cursor } = first;
+  await assert.rejects(handlers.tray({ id: "two", cursor }));
+  let result = first.text;
+  while (cursor) {
+    const next = await handlers.tray({ id: "one", cursor });
+    result += next.text;
+    cursor = next.cursor;
+  }
+  assert.equal(result, text);
+  await handlers.tray({ id: "one", action: "close" });
+  assert.equal(exits, 0);
+  await handlers.tray({ id: "two", action: "close" });
+  assert.equal(exits, 1);
+});
 test("只隐藏选中的订阅卡，同套餐的其他账号仍可见", () => {
   const groups = aggregate([...accounts, account("d", 60, "free")], hidden);
   const free = groups.find((group) => group.plan === "free");
@@ -50,7 +87,7 @@ test("来源独立，缺失读数和错误不会变成零", () => {
   );
   assert.equal(statusItems({ groups: [...groups, ...groups, ...groups], online: true }).length, 8);
 });
-test("模拟 Worker 启动、合并刷新、路由关联及脱敏", async (t) => {
+test("模拟 Worker 启动、合并刷新和离线恢复", async (t) => {
   const actions = {},
     items = {},
     urls = [];
@@ -70,12 +107,6 @@ test("模拟 Worker 启动、合并刷新、路由关联及脱敏", async (t) =>
       name: "magpie",
       data: accounts,
       models: [],
-      routes: [
-        { id: "r", done: true, prompt: "secret text", tries: [{ status: 429 }, { status: 200 }] },
-      ],
-      rows: [
-        { route_id: "r", out: 100, in: 10, cache_read: 90, ttft_ms: 1000, ms: 3000, status: 200 },
-      ],
     });
   });
   activate({
@@ -94,11 +125,7 @@ test("模拟 Worker 启动、合并刷新、路由关联及脱敏", async (t) =>
   await Promise.all([actions.click(), actions.refresh(), actions.refresh()]);
   assert.equal(urls.filter((url) => url.endsWith("/quotas")).length, 1);
   assert.equal(urls.filter((url) => url.endsWith("?kept=1")).length, 1);
-  const monitor = await actions.monitor({ period: "7d" });
-  assert.equal(monitor.rows[0].route.tries.length, 2);
-  assert.equal(monitor.rows[0].speed, 50);
-  assert.equal(monitor.rows[0].hit, 90);
-  assert(!JSON.stringify(monitor).includes("secret text"));
+  assert.equal((await actions.tray({ id: "demo", path: "window/quit", body: "{}" })).status, 403);
   failure = "/quotas";
   const partial = await actions.refresh();
   assert(partial.online);

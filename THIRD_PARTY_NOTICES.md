@@ -1,12 +1,8 @@
 # MIT notices
 
-Speed and cache metrics adapted from [orca-magpie-usage](https://raw.githubusercontent.com/seigann/orca-magpie-usage/c615a0e0c3d39d8ced9b008e61453a95ce3984b0/src/readings.js).
+The sidebar uses the [Magpie v0.1.6636 desktop frontend](https://github.com/yetone/magpie/tree/v0.1.6636/internal/gui/assets) with an Orca transport and viewport adaptations. See [Magpie's license](magpie/LICENSE).
 
-Copyright (c) 2026 orca-magpie-usage contributors
-
-Icon geometry adapted from [Lobe Icons](https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg/icons), with simplified colors.
-
-Copyright (c) 2023 LobeHub
+Copyright (c) 2026 yetone
 
 ## MIT License
 

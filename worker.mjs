@@ -1,3 +1,4 @@
+import { attachPanel } from "./bridge.mjs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -37,9 +38,13 @@ export function aggregate(data, hidden) {
   const groups = new Map();
   for (const item of data) {
     const { provider, kind, name, plan = "", user = "" } = item;
-    // Magpie uses the literal card type "plan" for subscriptions, including Free and Team.
-    const cardType = kind === "subscription" ? "plan" : plan;
-    if (hidden.includes([provider, user, cardType].join("|"))) continue;
+    // Match trayCardID and cardHideKind in Magpie's usage page.
+    const balance = (item.balance || item.repeats) && !item.windows?.length && !plan;
+    const cardType = item.spend ? "spend" : balance ? "balance" : "plan";
+    const account = item.key || user;
+    const id = account ? provider + "|" + account : provider;
+    if (hidden.includes(id + "|" + cardType)) continue;
+    if (item.key && user && hidden.includes([provider, user, cardType].join("|"))) continue;
     const key = JSON.stringify([provider, kind, kind === "balance" ? "" : plan]);
     if (!groups.has(key))
       groups.set(key, { key, provider, kind, name, plan, accounts: [], windows: [] });
@@ -152,51 +157,6 @@ export function statusItems(state) {
 }
 
 // Adapted from Magpie Usage's readings.js. Cached input is separate from fresh input.
-function metrics(row) {
-  const input = (row.in ?? row.input ?? 0) + (row.cache_read || 0) + (row.cache_write || 0);
-  const output = row.out ?? row.output;
-  const hit = input ? round((100 * (row.cache_read || 0)) / input) : null;
-  const reasoning = row.reasoning || 0;
-  const answerOnly = reasoning > 0 && !row.first_reasoning_ms;
-  const start = answerOnly ? row.first_text_ms : row.first_reasoning_ms || row.ttft_ms;
-  const span = row.ms - start;
-  const count = answerOnly ? output - reasoning : output;
-  const valid = start > 0 && span >= 100 && count > 0 && !row.canceled && row.status < 400;
-  const speed = valid ? round((count * 1000) / span) : null;
-  return { input, output, hit, speed };
-}
-
-function routeInfo(route) {
-  const tries = (route.tries || []).map((t) => ({
-    ...fields(t, "model effort status done ms served"),
-    fail: clean(t.fail || t.error),
-  }));
-  const speed =
-    route.liveMs > 0 && route.estTok > 0 ? round((route.estTok * 1000) / route.liveMs) : null;
-  return {
-    ...fields(route, "id time model served group effort done status ms estTok ttft provider"),
-    tries,
-    speed,
-    error: clean(route.error),
-  };
-}
-
-function summary(data) {
-  const totals = (row) => ({
-    ...fields(row, "calls cost unpriced cache_read cache_write"),
-    ...metrics(row),
-    speed: row.decode_ms > 0 ? round((row.decode_out * 1000) / row.decode_ms) : null,
-  });
-  const models = (data.models || []).map((m) => ({
-    ...totals(m),
-    name: m.model || m.name || m.id,
-  }));
-  return {
-    ...totals(data),
-    models: models.sort((a, b) => b.input + b.output - (a.input + a.output)),
-  };
-}
-
 let origin = "http://127.0.0.1:3425";
 async function discover() {
   try {
@@ -267,8 +227,9 @@ export default function activate(orca) {
       if (cache.length) state.problem += " · 显示上次读数";
     }
     try {
-      const { usageCardsHidden = [] } = JSON.parse(await readFile(settings, "utf8"));
-      state.groups = aggregate(cache, usageCardsHidden || []);
+      const { usageCardsHidden, panelUsageHidden } = JSON.parse(await readFile(settings, "utf8"));
+      const visible = cache.filter((item) => !item.off && !panelUsageHidden?.includes(item.provider));
+      state.groups = aggregate(visible, usageCardsHidden || []);
     } catch {
       state.groups = [];
       state.problem = "无法读取 Magpie 隐藏设置";
@@ -333,65 +294,16 @@ export default function activate(orca) {
     });
     return starting;
   });
-  const memo = new Map();
-  async function recent(path, ttl, transform) {
-    const saved = memo.get(path);
-    if (saved && Date.now() < saved.expires) return saved.value;
-    const value = get("/v1/magpie/" + path).then(transform);
-    memo.set(path, { expires: Infinity, value });
-    try {
-      return await value;
-    } catch (e) {
-      memo.delete(path);
-      throw e;
-    } finally {
-      if (memo.has(path)) memo.get(path).expires = Date.now() + ttl;
-    }
-  }
-  orca.panels.handle("monitor", async (input) => {
-    const period = ["today", "7d", "30d"].includes(input?.period) ? input.period : null;
-    if (!state.online) return { rows: [], active: [], latest: null, stats: null, errors: [] };
-    if (input?.force) memo.clear();
-    const [trace, history, stats] = await Promise.allSettled([
-      recent("trace", 850, (d) => (d.routes || []).map(routeInfo)),
-      recent("usage/requests?limit=30", 4500, (d) =>
-        (d.rows || [])
-          .map((r) => ({
-            ...fields(
-              r,
-              "t route_id providerName provider providerAccount model req served effort status ms ttft_ms cache_read cost priced canceled",
-            ),
-            ...metrics(r),
-            error: clean(r.error || r.fail),
-          }))
-          .sort((a, b) => Date.parse(b.t) - Date.parse(a.t))
-          .slice(0, 30),
-      ),
-      period ? recent("usage?period=" + period, 29500, summary) : null,
-    ]);
-    const routes = trace.value || [];
-    const rows = (history.value || []).map((r) => ({
-      ...r,
-      route: routes.find((t) => t.id && t.id === r.route_id) || null,
-    }));
-    return {
-      rows,
-      active: routes.filter((t) => !t.done),
-      latest: routes[0] || null,
-      stats: stats.value || null,
-      errors: [trace, history, stats].flatMap((r, i) =>
-        r.status === "rejected" ? [["路由", "请求", "统计"][i] + "读取失败"] : [],
-      ),
-    };
-  });
+  const closePanel = attachPanel(orca, program);
   background();
   timer = setInterval(background, 15000);
   stop = () => {
     stopped = true;
     clearInterval(timer);
+    return closePanel();
   };
 }
 let stop;
 export function deactivate() {
-  stop?.();
+  return stop?.();
 }

@@ -25,7 +25,7 @@ window.bootPrefs = { lang: "zh", featuresOff: ["library"] };
       return Response.json({});
     if (document.hidden) throw new DOMException("面板隐藏", "AbortError");
     options.signal?.throwIfAborted();
-    const reply = await request({ path, body: options.body });
+    const reply = await request(options.body === undefined ? { path } : { path, body: options.body });
     let { text, cursor } = reply;
     while (cursor) {
       options.signal?.throwIfAborted();

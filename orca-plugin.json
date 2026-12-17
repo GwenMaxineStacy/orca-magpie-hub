@@ -3,7 +3,7 @@
   "id": "magpie-hub",
   "name": "Magpie Hub",
   "description": "在侧栏使用 Magpie 的 Agent、额度、用量和路由面板。打开时按需启动仅本机可访问的 Magpie Web，点击左侧底栏刷新额度。",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "engines": {
     "orca": ">=1.4.300"
   },

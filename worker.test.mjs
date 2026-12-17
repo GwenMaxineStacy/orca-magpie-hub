@@ -1,4 +1,6 @@
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { webcrypto } from "node:crypto";
 import { attachPanel } from "./bridge.mjs";
 import assert from "node:assert/strict";
 import { syncBuiltinESMExports } from "node:module";
@@ -19,6 +21,30 @@ const account = (user, remaining, plan = "team") => ({
 });
 const accounts = [account("a", 0), account("b", 99), account("c", 100, "free")];
 const hidden = ["codex|c|plan"];
+test("侧栏读取省略 undefined 字段，写入保留 JSON 请求体", async () => {
+  const calls = [];
+  const plugin = {
+    async request(name, input) {
+      assert.equal(name, "tray");
+      assert.ok(input.id);
+      const { id, ...payload } = input;
+      assert.deepEqual(payload, JSON.parse(JSON.stringify(payload)), "input: Invalid input");
+      calls.push(payload);
+      return { status: 200, text: "{}" };
+    },
+  };
+  const window = { orca: { plugin }, fetch, addEventListener() {} };
+  const boot = await fs.readFile(new URL("./magpie/boot.js", import.meta.url), "utf8");
+  runInNewContext(boot, {
+    window, document: { addEventListener() {} }, crypto: webcrypto, Headers, Response, setInterval() {},
+  });
+  await window.fetch("api/state", { method: "GET", body: undefined });
+  await window.fetch("api/usage/quotas");
+  const body = JSON.stringify({ model: "demo" });
+  await window.fetch("api/set", { method: "POST", body });
+  assert.deepEqual(calls, [{ path: "state" }, { path: "usage/quotas" }, { path: "set", body }]);
+});
+
 test("多个侧栏共享服务，分段读取路由，最后一个关闭才退出", async (t) => {
   const handlers = {};
   let starts = 0;

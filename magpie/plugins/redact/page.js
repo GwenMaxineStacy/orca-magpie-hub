@@ -760,6 +760,7 @@ function maskOneOpen(key, r) {
       // a read that failed (not magpie's 404 for a body it no longer
       // holds) is said as such, never as a restart (#4045)
       const vals = ps.length ? api("masking/values", { ps }).then((x) => {
+        if (maskO !== o) return;
         for (const [p, v] of Object.entries(x?.values || {})) { o.vals.set(p, v); maskValues.set(p, v); }
       }).catch(() => { o.unread = true; }) : null;
       const sent = api("masking/sent?key=" + key).then((x) => (typeof x?.body === "string" ? x.body : null), (e) => {

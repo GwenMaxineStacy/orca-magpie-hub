@@ -2,7 +2,7 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => document.querySelectorAll(s);
 const params = new URLSearchParams(location.search);
-const mode = "panel";
+let mode = "panel";
 // focus without a scroll, as every focus call here asks
 const NO_SCROLL = { preventScroll: true };
 // a Mac window hidden by orderOut leaves its page drawing: the app says so (#4293)
@@ -139,9 +139,19 @@ const readTags = new WeakMap();
 // heads, when given, is shown the answer's headers (loadQuotas' X-Magpie-Reading);
 // signal, when given, cancels the request (a read the reader moved on from)
 async function api(path, body, heads, signal) {
-  // a web link is the browser's to open; an app's import link (cindy://)
-  // is the host's, where that app and its database are
-  if (web && path === "open" && /^https?:/i.test(body.url)) { window.open(body.url, "_blank", "noopener"); return null; }
+  if (path === "open") {
+    if (!/^https?:\/\//i.test(body?.url)) {
+      throw new Error("此链接需要从 Magpie 桌面端打开");
+    }
+    try {
+      const result = await window.orca.shell.openExternal(body.url);
+      if (!result.opened) throw new Error("未打开外部链接");
+      return result;
+    } catch (error) {
+      statusErr(error);
+      throw error;
+    }
+  }
   // a segment may be an agent id, and omp's named profiles are omp#<name>:
   // left raw, the browser reads #work as the fragment and the request
   // reaches the default omp row (#1187). Only # is encoded: ? = & stay a
@@ -797,6 +807,9 @@ function renderAgents() {
   } else {
     // the ones in use stay put; the rest unroll beneath them like a scroll
     for (const a of used) list.append(agentRow(a));
+    // The sidebar has room to scroll through unconfigured agents.
+    const byHand = folded.filter(isHidden), unset = folded.filter((a) => !isHidden(a));
+    showAllAgents = unset.length > 0 || showHiddenAgents;
     const fold = el("div", "agent-fold" + (showAllAgents ? " open" : ""));
     const inner = el("div", "agent-fold-inner");
     inner.inert = !showAllAgents;
@@ -806,7 +819,6 @@ function renderAgents() {
     // hidden read as pinned, 反而更显眼了). Under the others the hidden ones
     // are a disclosure of their own, shut until it is opened, as a Finder
     // sidebar section is; with nothing else folded, the fold is theirs.
-    const byHand = folded.filter(isHidden), unset = folded.filter((a) => !isHidden(a));
     if (!byHand.length) showHiddenAgents = false;
     let i = 0;
     const rows = (group, into) => {
@@ -904,7 +916,8 @@ function renderAgents() {
     // rows above stay where they are (the scroll unrolling above the button
     // pushed it off the foot of a panel at its tallest, or, held there, drew
     // the whole list up past it)
-    list.append(more, fold);
+    if (!unset.length) list.append(more);
+    list.append(fold);
   }
 
   agentsManageButton(list);
@@ -1789,7 +1802,7 @@ function switchEntry(a) {
       const l = ls.find((x) => "u:" + x.user === v);
       if (v === "only") accountAction("provider/switchonly", { id: p.id, switchOnly: !p.switchOnly }, !p.switchOnly ? on
         : cx ? t("A connected {agent} fails over to your other accounts through magpie again", ag) : t("magpie serves requests on these accounts again"));
-      else if (v === "manage" || l?.lapsed) pn ? api("window/main?view=providers", {}).catch(statusErr) : openProvider(a.id);
+      else if (v === "manage" || l?.lapsed) openProvider(p.id, { account: l?.user || cur }).catch(statusErr);
       // agy's alone, in switchticks.js
       else if (l && held) import("./switchticks.js").then(() => switchTurningOn(a, p, l.user, ag), statusErr);
       else if (l && l.user !== cur) switchAccountTo(a, p, l.user);
@@ -7519,11 +7532,13 @@ async function pluginSignIn(id, e) {
 }
 
 // openProvider: a provider opened in the Providers tab
-async function openProvider(id, { advanced: open } = {}) {
+async function openProvider(id, { advanced: open, account } = {}) {
+  if (mode === "panel") return window.openPanelPage({ view: "providers", edit: id, advanced: open, account });
   if (view === "providers" && !await leaveDraft()) return;
   if (!await show("providers")) return;
   closeModal();
   adding = false; editing = id; draft = null; presetQuery = "";
+  panelAccountFocus = account ? { id, account } : null;
   // the access key a Usage card asks for is under Advanced
   if (open) advanced = { of: id, open: true };
   // the list not in yet (the tab not opened before), show's load draws it
@@ -7874,10 +7889,15 @@ function confirmDiscard() {
 function reEdit(x) { editing = x; draft = null; renderProviders(); }
 // true when the open provider draft has nothing to lose, or the reader lets it go
 const leaveDraft = async () => !providerDirty() || await confirmDiscard();
-async function cancelEdit(keep) {
+async function cancelEdit(keep, redraw = true) {
   if ((providerDirty() || ((importing || importingApps) && modalFormDirty())) && !(await confirmDiscard())) return false;
   if (keep !== true) dropSigningIn(editing);
-  editing = null; draft = null; acctModels = null; importing = null; importingApps = null; renderProviders();
+  editing = null; draft = null; acctModels = null; importing = null; importingApps = null;
+  if (redraw) renderProviders();
+  else {
+    providersBehind = true;
+    await closeModal();
+  }
   return true;
 }
 // leaveDirty: typed input a reload of the page would lose
@@ -13596,6 +13616,16 @@ function renderAccounts(a, p) {
   for (const l of ls) {
     const on = isOn(l);
     const row = el("div", "acc" + (on ? " in-use" : " off") + (l.user === justAdded ? " new" : ""));
+    if (panelAccountFocus?.id === p?.id && panelAccountFocus?.account === l.user) {
+      const target = panelAccountFocus;
+      requestAnimationFrame(() => {
+        if (!row.isConnected || !row.clientHeight || panelAccountFocus !== target) return;
+        panelAccountFocus = null;
+        row.tabIndex = -1;
+        row.scrollIntoView({ block: "center" });
+        row.focus(NO_SCROLL);
+      });
+    }
     // Use that switches Claude Code itself
     const swUse = (title, b = el("button", "text", t("Use"))) => (b.title = title, b.onclick = () => (b.classList.add("busy"), accountAction("login/switch", { agent: a.agent, user: l.user }, t("{agent} now uses {user}", { agent: a.agentName, user: shownText(p, l.user) }))), b);
     // its Remove, titled as given; true: the own account's, else the plain one
@@ -15527,7 +15557,7 @@ function openProtoMenu(anchor, opts, value, choose, head = "Protocol this key sp
     items.forEach((b, i) => { if (!opts[i].group) b.hidden = !opts[i].always && !(opts[i].name + " " + (opts[i].find || "")).toLocaleLowerCase().includes(q); });
     items.forEach((b, i) => { if (opts[i].group) b.hidden = !opts[i].group.some((v) => items.some((m, j) => opts[j].v === v && !m.hidden)); });
   };
-  document.body.append(box);
+  (anchor.closest("dialog.route-detail") || document.body).append(box);
   placeMenu(box, anchor, align);
   anchor.classList.add("open");
   if (anchor.hasAttribute("aria-expanded")) anchor.setAttribute("aria-expanded", "true");
@@ -16440,7 +16470,7 @@ const usageAcctKey = (q) => q.provider + "\n" + (q.user || "").toLowerCase();
 function usageAcctOpen(q, subs) {
   const v = usageAccts[usageAcctKey(q)];
   if (typeof v === "boolean") return v;
-  return usageOpen.has(q.provider) || q === usageShown(subs);
+  return mode === "panel" || usageOpen.has(q.provider) || q === usageShown(subs);
 }
 // setUsageAccts: the accounts in list in full (open true) or in brief;
 // byMore: true when the card's button opened them, false when it or
@@ -17235,7 +17265,7 @@ function signInEndSpan(at, cls = "") {
 // though the tab hides it, until the panel is put away or the tab left.
 let panelArranging = false, panelPeek = "";
 // the Allowances tab's cards at 0 (quotaAtZero) in sight, as the reader chose
-let panelZeroOpen = kept("panelZeroOpen", false);
+let panelZeroOpen = kept("panelZeroOpen", true);
 // quotaAtZero: a fresh reading with nothing left: each window used up and
 // any balance 0 or less (runking on Discord); not a failed or old one, a
 // percent, a text or unlimited window, Codex's credits, resets or a check-in
@@ -17536,7 +17566,10 @@ function renderPanelUse() {
   open.type = "button";
   open.dataset.feature = "usage"; // it opens on the Usage page
   open.onclick = (e) => {
-    api("window/main?" + new URLSearchParams({ view: "usage", tab: "requests", ...(panelUseProvider ? { provider: panelUseProvider } : {}), ...(panelUseComputer ? { computer: panelUseComputer } : {}) }), {});
+    api("window/main?" + new URLSearchParams({
+      view: "usage", tab: "requests", period: panelUsePeriod, day: panelUseDay,
+      provider: panelUseProvider, computer: panelUseComputer,
+    }), {}).catch(statusErr);
     e.currentTarget.blur();
   };
   // no refresh of its own: the header's reads this tab's requests again
@@ -17730,7 +17763,7 @@ function renderPanelQuota(lazy) {
       head.append(m);
     }
     g.append(head);
-    const all = qs.length > 1 && quotaAllOf(qs, "pq-all", 3);
+    const all = qs.length > 1 && quotaAllOf(qs, "pq-all");
     if (all) g.append(all);
     // the accounts in full; none of them, the one in sight; folded, none
     const shut = all && quotaAllFolded(qs[0].provider);
@@ -17901,20 +17934,17 @@ function panelQuotaCard(q, first = false) {
   }
   if (q.asOf) card.classList.add("stale");
   const balance = q.balance && balanceRow(q, "What is left on the account besides its windows", false);
-  // a pool's 5-hour and weekly rings, every pool's (a third pool once left
-  // Claude's out: 01huadalang on Discord), else three
   // a window not read since its reset keeps its ring, dialled "—"
   const ringed = (w) => !w.unlimited && (!quotaNoShare(w) || !!w.notReadSince);
-  const fam = familyWindows(q.windows.filter(ringed));
+  const ws = familyWindows(q.windows.filter(ringed));
   const says = (f) => q.windows.filter(f).map((w) => winName(w) + " " + quotaText(w)).join(" · ");
   const tx = says((w) => quotaNoShare(w) && !w.notReadSince), wallets = says((w) => w.balance != null);
-  if (!fam.length && (tx || q.windows.some((w) => w.unlimited))) {
+  if (!ws.length && (tx || q.windows.some((w) => w.unlimited))) {
     card.classList.add("norings");
     card.append(pqLine(tx || t("Unlimited"), q));
     if (balance) card.append(balance);
     return card;
   }
-  const ws = fam.slice(0, fam.some((w) => w.members) ? Math.max(4, fam.filter((w) => w.members).length) : 3);
   // when the windows begun start again: the first bare, the others by name
   const begun = ws.filter((w) => w.resetsAt && w.used > 0);
   const say = el("span", "pq-say", begun.length
@@ -19382,12 +19412,9 @@ function stamp(when) {
 const baseName = (p) => (p || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
 
 // sessPick is a filter button that drops a menu of what there is to pick
-// provCombo draws the one provider picker (provcombo.js: provField,
-// provPick, provPop), imported with the first one drawn
+// The sidebar loads provcombo.js with the other classic scripts.
 function provCombo(f, ...a) {
-  if (window[f]) return window[f](...a);
-  if (f === "provPick") a[0].hidden = true; // till it is drawn
-  return import("./provcombo.js").then(() => window[f](...a), statusErr);
+  return window[f](...a);
 }
 function sessPick(btn, all, value, opts, head, choose) {
   btn.hidden = opts.length < 2 && !value;
@@ -21556,7 +21583,7 @@ function maskedBadge(m) {
 // openMaskRecord: Insights › Masking, on request key when there is one; the
 // tray panel opens the window on it
 function openMaskRecord(key) {
-  if (mode !== "window") return void api("window/main?view=masking" + (key ? "&key=" + key : ""), {}).catch(() => {});
+  if (mode !== "window") return void api("window/main?view=masking" + (key ? "&key=" + encodeURIComponent(key) : ""), {}).catch(statusErr);
   show("masking").then((went) => { if (went !== false && key && view === "masking") magpie.call("masking", "focus", key); });
 }
 
@@ -22361,7 +22388,92 @@ for (const v of document.querySelectorAll(".view")) {
 addEventListener("scroll", () => import("./scrollends.js"), { capture: true, passive: true, once: true });
 
 let settingsLoad = Promise.resolve(); // show()'s read of Settings, for openSettingsAt
-async function show(v) {
+// The sidebar shares the window's page lifecycle, including draft checks on Back.
+const panelPages = new Set(["providers", "groups", "plugins", "usage", "masking", "gateway"]);
+let panelOrigin = null;
+let panelAccountFocus = null;
+let panelMoving = false;
+
+function restorePanel() {
+  const { focus, scroll, route } = panelOrigin;
+  panelOrigin = null;
+  panelAccountFocus = null;
+  mode = "panel";
+  view = "agents";
+  document.body.classList.replace("window", "panel");
+  $("#panelBack").hidden = true;
+  for (const page of $$("main.view")) page.hidden = page.id !== "view-agents";
+  if (route?.isConnected) {
+    $("#view-routing").hidden = false;
+    route.showModal();
+  }
+  if (providers) panelAccts = providers;
+  renderAgents();
+  if (panelTab === "usage") renderPanelQuota(true);
+  if (panelTab === "stats") loadPanelUse(true).catch(statusErr);
+  if (panelTab === "routing") window.panelRoutingShown?.();
+  for (const [node, top] of scroll) node.scrollTop = top;
+  if (focus?.isConnected) focus.focus(NO_SCROLL);
+}
+
+async function returnToPanel() {
+  if (!panelOrigin || panelMoving) return false;
+  panelMoving = true;
+  try {
+    if (!await show("agents")) return false;
+    restorePanel();
+    return true;
+  } finally {
+    panelMoving = false;
+  }
+}
+
+$("#panelBack").onclick = () => returnToPanel().catch(statusErr);
+window.openPanelPage = async (target) => {
+  const page = target.view;
+  if (!panelPages.has(page)) return false;
+  if (panelMoving) throw new Error("正在切换页面，请稍后重试");
+  const entering = !panelOrigin;
+  panelMoving = true;
+  try {
+    if (entering) {
+      const route = $("dialog.route-detail[open]");
+      const scroll = Array.from($$("#view-agents, .pr-list, #view-routing"), node => [node, node.scrollTop]);
+      panelOrigin = { focus: document.activeElement, scroll, route };
+      if (route) {
+        route.dataset.suspended = "true";
+        route.close();
+      }
+      mode = "window";
+      document.body.classList.replace("panel", "window");
+      $("#panelBack").hidden = false;
+    }
+    if (page === "providers" && target.edit) await openProvider(target.edit, target);
+    else if (page === "plugins") await openPlugins(target.q);
+    else {
+      if (!await show(page, target)) return true;
+      if (page === "groups" && target.newgroup) await window.newGroupWith(target.newgroup, "");
+      if (page === "masking" && target.key) magpie.call("masking", "focus", target.key);
+      if (page === "gateway" && target.connect) magpie.call("gateway", "openConnect");
+    }
+    return true;
+  } catch (error) {
+    if (entering && panelOrigin) restorePanel();
+    throw error;
+  } finally {
+    panelMoving = false;
+  }
+};
+
+async function show(v, target) {
+  if (mode === "panel") {
+    if (v === "agents") setPanelTab("agents");
+    else await api("window/main?view=" + encodeURIComponent(v), {});
+    return false;
+  }
+  if (panelOrigin && v === "agents" && !panelMoving) {
+    return returnToPanel();
+  }
   const jump = jumpNext;
   jumpNext = false;
   // a built-in page a plugin's page replaces (magpie.page.replaces) opens that
@@ -22370,7 +22482,7 @@ async function show(v) {
   v = offView(v);
   if (v !== view) {
     if (view === "providers" && (editing !== null || importing || importingApps)) {
-      if (!await cancelEdit(true)) return false;
+      if (!await cancelEdit(true, !(panelOrigin && v === "agents"))) return false;
     } else if (!$("#modal").hidden && !$("#modal").classList.contains("out")) {
       // the dialog's own changes, as its Cancel asks: not every box it has
       // drawn since it opened (a sign-in's paste box gone once it ends)
@@ -22403,6 +22515,10 @@ async function show(v) {
   const title = pageName(v);
   $("#pageTitle").dataset.en = title;
   $("#pageTitle").textContent = t(title);
+  if (panelOrigin) {
+    const origin = document.querySelector(`#ptabs [data-ptab="${panelTab}"] [data-t]`);
+    $("#panelBack").textContent = "‹ " + t("Back to {page}", { page: origin?.textContent || "Magpie" });
+  }
   if (mode === "window") {
     markNav(v);
     if (!sideNav()) slide($("#nav"), "nav");
@@ -22419,6 +22535,7 @@ async function show(v) {
   closeAgentModels();
   if (v !== "providers" && editing !== null) cancelEdit(true);
   // a plugin's page loads what it shows; back once it has
+  if (v === "usage" && target?.view === v) panelUsageFilters(target);
   magpie.call(v, "open")?.then?.(back);
   if (v === "providers" && providersBehind) renderProviders();
   if (v === "providers" || rtView(v) || providersPage(v)) loadProviders().then(back, statusErr);
@@ -22428,7 +22545,7 @@ async function show(v) {
   quotasInSight();
   if (v === "settings") (settingsLoad = loadSettings()).then(back, settingsUnread);
   if (v === "plugins") window.loadPlugins?.()?.then(back);
-  if (v === "agents") remoteAgentsAt($("#agents"));
+  if (v === "agents" && !panelOrigin) remoteAgentsAt($("#agents"));
   // Agents opened from another page reads them again when the last read is
   // over 15 s old, or a plugin was added or removed since (agentsStale): the
   // same read the window's focus makes, never a rescan
@@ -22441,7 +22558,7 @@ async function show(v) {
 // The tab, and the provider open in it, are kept in the address so a
 // reload comes back to them.
 function syncURL() {
-  if (mode !== "window") return;
+  if (mode !== "window" || panelOrigin) return;
   const q = new URLSearchParams(location.search);
   if (view === "agents") q.delete("view"); else q.set("view", view);
   if (view === "providers" && typeof editing === "string") q.set("edit", editing); else q.delete("edit");
@@ -22755,7 +22872,7 @@ $(".top").addEventListener("dblclick", (e) => {
   if (document.body.classList.contains("linux") && !e.target.closest("button, nav")) winRuntime.then((w) => w?.Window.ToggleMaximise());
 });
 if (mode === "window") { $("#open").remove(); $("#openMain").remove(); $("#quit").remove(); }
-else { $("#nav").remove(); $("#side").remove(); }
+else { $("#nav").hidden = true; $("#side").hidden = true; }
 if (mode !== "window" || !document.body.classList.contains("linux")) $("#winclose").remove();
 // Windows' window (html.win, body.window, not the web): the header is its
 // title bar, with the caption buttons wincap.js runs
@@ -23647,7 +23764,10 @@ window.noteAccounts = noteAccounts;
   // window and the tray panel: Routing's, Usage's and Providers' buttons
   // are the same switch, turned on any page and shown on all (paultian,
   // #feedback: Providers' was its own, masked while Routing's was not).
+  const panelMask = mode === "panel" && $("#panelMask");
+  let personalDefault = true;
   const sw = [["magpie.maskEmails", ["#rtMask", "#usageMask", "#pvMask"]]].map(([k, bs]) => {
+    if (panelMask) return { k, c: "pending", on: true, btns: [panelMask, ...bs.map((b) => $(b)).filter(Boolean)] };
     let c = null, p = null;
     try { c = localStorage.getItem(k); p = localStorage.getItem("magpie.maskProviders"); } catch {}
     // Providers' own switch, from the versions that had one: hidden on
@@ -23738,9 +23858,9 @@ window.noteAccounts = noteAccounts;
       view.classList.toggle("masked", on);
       // a page that never read the providers (the tray panel, when it
       // switches no account) reads them once, for their own words
-      if (on && !providerWordsRead) {
+      if (on && !providerWordsRead && !document.hidden) {
         providerWordsRead = true;
-        api("providers?last=1").then((s) => s || api("providers")).then(() => { if (masked && providerWords.size) page(true); }).catch(() => {});
+        api("providers?last=1").then((s) => s || api("providers")).then(() => { if (masked && providerWords.size) page(true); }).catch(() => { providerWordsRead = false; });
       }
       // a name learnt since it was masked: hidden afresh
       if (on) { watch.disconnect(); unmask(); mask(); watch.observe(view, OBS); }
@@ -23765,8 +23885,21 @@ window.noteAccounts = noteAccounts;
     }
     page(cur().on);
   }
-  for (const s of sw) for (const btn of s.btns) btn.onclick = () => {
-    setMasked(s, !s.on);
+  for (const s of sw) for (const btn of s.btns) btn.onclick = async () => {
+    if (panelMask) {
+      const on = !s.on;
+      for (const eye of s.btns) eye.disabled = true;
+      try {
+        await window.orca.storage.set(s.k, on);
+        s.c = on ? "1" : "0";
+        if (s.on !== on) setMasked(s, on, true);
+      } catch {
+        status("无法保存隐藏账号设置", "err");
+        return;
+      } finally {
+        for (const eye of s.btns) eye.disabled = false;
+      }
+    } else setMasked(s, !s.on);
     // pixelated in when asked for, not again each time the page redraws
     document.body.classList.add("masking");
     clearTimeout(btn._t);
@@ -23816,7 +23949,10 @@ window.noteAccounts = noteAccounts;
     on: () => sw[0].on,
     // all: personal data masked from now, so every page's switch too
     set: (on) => { for (const s of sw) setMasked(s, on); },
-    follow: (personal) => { for (const s of sw) if (s.c === null && personal !== s.on) setMasked(s, personal, true); },
+    follow: (personal) => {
+      personalDefault = personal;
+      for (const s of sw) if (s.c === null && personal !== s.on) setMasked(s, personal, true);
+    },
     // another page in sight: masked as the one switch says
     page: () => { if (cur().on !== masked) page(cur().on); },
     // a provider's word learnt while hidden (providerWords)
@@ -23830,6 +23966,32 @@ window.noteAccounts = noteAccounts;
     if ((e.newValue === "1") !== s.on) setMasked(s, e.newValue === "1", true);
   });
   for (const s of sw) setMasked(s, s.on, true);
+  let maskRead = 0;
+  async function readPanelMask() {
+    const revision = ++maskRead;
+    const s = cur();
+    try {
+      const saved = await window.orca.storage.get(s.k);
+      if (revision !== maskRead) return;
+      s.c = typeof saved === "boolean" ? String(Number(saved)) : null;
+      const on = s.c === null ? personalDefault : saved;
+      if (on !== s.on) setMasked(s, on, true);
+    } catch {
+      if (revision !== maskRead) return;
+      s.c = "pending";
+      setMasked(s, true, true);
+      status("无法读取隐藏账号设置，已隐藏账号", "err");
+    }
+  }
+  if (panelMask) {
+    window.orca?.storage?.onDidChange(({ key }) => {
+      if (key === cur().k) readPanelMask();
+    });
+    readPanelMask().finally(() => { panelMask.disabled = false; });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && masked && !providerWordsRead) page(true);
+    });
+  }
 })();
 
 // Opened on a magpie://import link: fetch what it describes (once — the

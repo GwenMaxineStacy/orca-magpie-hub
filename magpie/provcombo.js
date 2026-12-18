@@ -112,7 +112,7 @@ window.provPop = function (anchor, o) {
   s.pick = (id, e) => { closeProtoMenu(); o.pick(id, e); };
   s.input.oninput = () => { s.q = s.input.value; s.at = 0; pcList(s); };
   s.input.onkeydown = (e) => { e.stopPropagation(); pcKeys(e, s); };
-  document.body.append(box);
+  (anchor.closest("dialog[open]") || document.body).append(box);
   placeMenu(box, anchor, o.align || "left");
   pcAt(s);
   anchor.classList.add("open");
@@ -210,7 +210,7 @@ function pcField(box) {
     s.at = 0;
     pcList(s);
     pop.style.width = Math.max(box.offsetWidth, 220) + "px";
-    document.body.append(pop);
+    (box.closest("dialog[open]") || document.body).append(pop);
     place();
     box.classList.add("open");
     s.input.setAttribute("aria-expanded", "true");

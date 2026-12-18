@@ -90,7 +90,12 @@ async function openNote(id, e) {
   const go = scrollOnPurpose(e, 2500);
   if (mode !== "panel" && view !== "agents" && (await show("agents")) === false) return;
   const row = () => document.querySelector(`#agents .row.agent[data-id="${CSS.escape(id)}"]`);
-  if (mode === "panel") { if (panelOpenAgent !== id) row()?.click(); }
+  if (mode === "panel") {
+    if (panelTab !== "agents") setPanelTab("agents");
+    if (row()?.closest("#agentsHidden") && !showHiddenAgents)
+      document.querySelector('[aria-controls="agentsHidden"]')?.click();
+    if (panelOpenAgent !== id) row()?.click();
+  }
   else if (agentExpanded !== id) row()?.querySelector(":scope > .ag-link")?.click();
   const until = performance.now() + 2000;
   const seek = () => {

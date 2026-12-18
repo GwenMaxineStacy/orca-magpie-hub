@@ -20,7 +20,7 @@ window.panelFirstOpen = async function open(b, qs, f) {
   opts.push({ v: "manage", name: "Manage accounts…", note: "" });
   openProtoMenu(b, opts, "u:" + (f.user || ""), (v) => {
     const l = f.can.find((x) => "u:" + x.user === v);
-    if (v === "manage") api("window/main?view=providers", {}).catch(statusErr);
+    if (v === "manage") openProvider(f.p.id, { account: f.user }).catch(statusErr);
     else if (l && l.user !== f.user) putFirst(f.a, f.p, l).then(() => renderPanelQuota(true));
   }, "Use first", "sess-menu", "left");
 };

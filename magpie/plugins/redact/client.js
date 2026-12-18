@@ -33,7 +33,11 @@ magpie.plugin("redact", (ctx) => {
     open() { return maskPageOpen(); },
     refresh(again) { return maskPageLoad(again); },
     reload() { return maskPageLoad(true); },
-    leave() { maskTipOff(); },
+    leave() {
+      if (maskO) maskOneClose();
+      maskValues.clear();
+      maskTipOff();
+    },
     focus(key) { maskOneOpen(String(key)); },
   });
 });

@@ -18,7 +18,16 @@ window.bootPrefs = { lang: "zh", featuresOff: ["library"] };
     const path = url.slice(4);
     const name = path.split("?")[0];
     if (name === "window/main") {
-      await bridge.request("open", undefined, { timeoutMs: 30000 });
+      const target = Object.fromEntries(new URLSearchParams(path.slice(name.length)));
+      try {
+        if (await window.openPanelPage?.(target)) return Response.json({});
+        const result = await bridge.request("open", target, { timeoutMs: 30000 });
+        if (result?.warning && typeof window.status === "function") window.status(result.warning, "warn");
+        if (result?.error) throw new Error(result.error);
+      } catch (error) {
+        if (typeof window.status === "function") window.status(error.message, "err");
+        return Response.json({ error: error.message }, { status: 502 });
+      }
       return Response.json({});
     }
     if (["window/tint", "window/titlebar", "window/hide", "page-away", "update/using"].includes(name))

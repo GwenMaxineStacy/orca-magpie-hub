@@ -1,11 +1,4 @@
-// Settings › Privacy's local masking model (internal/pii): its state read on
-// drawing, each second while it downloads or starts; then pmScore. Imported
-// by privacyModelRow when Settings › Privacy draws, so it weighs nothing on
-// the core.
-// pmfolder.js loads with this module, not per draw: two draws' own
-// imports could settle out of order (WebKit), and the first draw's, with
-// no model read yet, took away the fold the second had drawn.
-import "./pmfolder.js";
+// Orca loads pmfolder.js first so both helpers are available in its sandbox.
 let pmState = null, pmTimer = 0;
 window.pmStop = () => clearTimeout(pmTimer);
 window.pmFill = function (r, name) {

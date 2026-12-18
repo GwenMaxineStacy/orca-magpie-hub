@@ -307,7 +307,6 @@ export default function activate(orca) {
   const previous = new Map();
   let pending,
     forced,
-    starting,
     lastCheck = 0,
     stopped = false;
   const ready = discover();
@@ -385,35 +384,36 @@ export default function activate(orca) {
   });
   orca.panels.handle("refresh", () => refresh(true));
   orca.panels.handle("state", () => (Date.now() - lastCheck > 14500 ? refresh() : state));
-  orca.panels.handle("open", async () => {
-    if (starting) return starting;
-    starting = (async () => {
+  const pages = new Set([
+    "agents", "providers", "groups", "plugins", "usage", "masking",
+    "settings", "gateway", "routing", "artifacts", "library", "sessions",
+  ]);
+  let opening = Promise.resolve();
+  orca.panels.handle("open", (target = {}) => {
+    const { view = "" } = target;
+    if (view !== "" && !pages.has(view)) return { error: "未知的 Magpie 页面" };
+    // Serialize launches so a second destination never inherits the first one's result.
+    opening = opening.then(async () => {
       try {
         await new Promise((resolve, reject) => {
-          const child = spawn(program, [], { detached: true, stdio: "ignore", windowsHide: false });
+          const child = spawn(program, view ? ["gui", view] : ["gui"], {
+            detached: true, stdio: "ignore", windowsHide: false,
+          });
           child.once("error", reject);
           child.once("spawn", () => {
             child.unref();
             resolve();
           });
         });
-        for (let i = 0; i < 12; i++) {
-          await new Promise((resolve) => setTimeout(resolve, 500));
-          try {
-            if ((await get("/api/hello", 600)).name === "magpie") return refresh();
-          } catch {}
-        }
-        return { ...state, problem: "已启动，等待网关连接" };
+        background();
+        if (Object.keys(target).some(key => key !== "view"))
+          return { warning: "已请求打开对应页面。请在 Magpie 中选择具体条目或筛选条件。" };
+        return {};
       } catch (e) {
-        return {
-          ...state,
-          problem: e.code === "ENOENT" ? "找不到 Magpie 程序" : "启动 Magpie 失败",
-        };
+        return { error: e.code === "ENOENT" ? "找不到 Magpie 程序" : "启动 Magpie 失败" };
       }
-    })().finally(() => {
-      starting = null;
     });
-    return starting;
+    return opening;
   });
   const closePanel = attachPanel(orca, program);
   background();

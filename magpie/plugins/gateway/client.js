@@ -10,11 +10,18 @@
 
 // the gateway tab's choices, kept per machine
 const gwParams = new URLSearchParams(location.search);
-let flavor = gwParams.get("flavor") || localStorage.getItem("magpie.flavor") || "openai"; // which API the snippets speak
-let lang = gwParams.get("lang") || localStorage.getItem("magpie.lang") || "shell";        // which snippet
-let snipOS = localStorage.getItem("magpie.snipOS") || "";                               // the shell the Shell and curl snippets are for (#1514)
-let exampleModel = localStorage.getItem("magpie.model") || "";  // the model in the snippets
-let decideModel = localStorage.getItem("magpie.decideModel") || ""; // the System One snippets' decision model
+// Orca can isolate the sidebar from browser storage. Keep choices in memory there.
+function snippetPref(name, value) {
+  try {
+    if (value === undefined) return localStorage.getItem("magpie." + name);
+    localStorage.setItem("magpie." + name, value);
+  } catch { /* the current page still keeps the selection */ }
+}
+let flavor = gwParams.get("flavor") || snippetPref("flavor") || "openai";
+let lang = gwParams.get("lang") || snippetPref("lang") || "shell";
+let snipOS = snippetPref("snipOS") || "";
+let exampleModel = snippetPref("model") || "";
+let decideModel = snippetPref("decideModel") || "";
 // Connect folded away under its heading: folded until it is opened, as it
 // is set up once and seldom read again (the owner)
 let connectFolded = true;
@@ -668,7 +675,7 @@ function renderConnect() {
   }
   else note.textContent = t(remote ? "Local network · an enabled gateway key is required" : g.lan && gatewayKeys?.length ? "Use a gateway key to track usage" : "Loopback only · the key can be anything");
 
-  box.append(...field("API", segs(Object.entries(FLAVORS).map(([k, v]) => [k, v.name]), flavor, (id) => { flavor = id; localStorage.setItem("magpie.flavor", id); renderConnect(); }), t(f.note)));
+  box.append(...field("API", segs(Object.entries(FLAVORS).map(([k, v]) => [k, v.name]), flavor, (id) => { flavor = id; snippetPref("flavor", id); renderConnect(); }), t(f.note)));
 
   const b = el("div", "val");
   if (urls.length > 1) b.append(connectPick("connectAddress", "Address", base,
@@ -714,7 +721,7 @@ function renderConnect() {
 
   const ex = el("div", "stack");
   const tabs = el("div", "snip-tabs");
-  tabs.append(segs(langs, snipLang, (id) => { lang = id; localStorage.setItem("magpie.lang", id); renderConnect(); }));
+  tabs.append(segs(langs, snipLang, (id) => { lang = id; snippetPref("lang", id); renderConnect(); }));
   // the shell the Shell and curl snippets are for; Python and Node read the same everywhere
   if (snipLang === "shell" || snipLang === "curl") {
     const os = segs(SNIP_OSES.map(([id, name]) => [id, t(name)]), snipWin() ? "windows" : "unix", (id) => {
@@ -753,8 +760,8 @@ const exampleRef = (m) => ({ id: m.id, name: m.name, providerName: m.provider.na
 // useExampleModel puts a model in the snippets: a decision model in System
 // One's, any other in the other APIs'; kept, and lit in the list below
 function useExampleModel(id, so) {
-  if (so) { decideModel = id; localStorage.setItem("magpie.decideModel", id); }
-  else { exampleModel = id; localStorage.setItem("magpie.model", id); }
+  if (so) { decideModel = id; snippetPref("decideModel", id); }
+  else { exampleModel = id; snippetPref("model", id); }
   renderConnect(); renderGatewayModels();
 }
 
@@ -958,7 +965,7 @@ function renderGatewayModels() {
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed && row.contains(selection.anchorNode)) return;
       const so = decideEntry(m);
-      if (so !== !!FLAVORS[flavor]?.decide) { flavor = so ? "systemone" : "openai"; localStorage.setItem("magpie.flavor", flavor); }
+      if (so !== !!FLAVORS[flavor]?.decide) { flavor = so ? "systemone" : "openai"; snippetPref("flavor", flavor); }
       useExampleModel(m.id, so);
     };
     list.append(row);
@@ -1195,6 +1202,9 @@ magpie.plugin("gateway", (ctx) => {
     // key right beside the agent chips, and land on Gateway with Connect
     // open so a new user sees snippets and gateway keys at once.
     openConnect() {
+      const page = $("#view-gateway");
+      page.prepend($("#foldConnect").parentElement, $("#connect"));
+      page.scrollTop = 0;
       connectFolded = false;
       if (view !== "gateway") show("gateway");
       if (providers && !$("#view-gateway").classList.contains("loading")) renderConnect();

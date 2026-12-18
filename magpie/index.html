@@ -92,6 +92,10 @@
   <div class="actions" style="--wails-draggable:no-drag">
     <button type="button" class="text prof-btn" id="profBtn" hidden aria-haspopup="dialog" aria-expanded="false"><span data-t>Profiles</span><em id="profN"></em></button>
     <span id="pqAge" class="pq-age" hidden></span>
+    <button id="panelMask" type="button" class="icon" data-tt="Hide accounts" disabled>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path /></svg>
+      <span class="sr-only" data-t>Hide accounts</span>
+    </button>
     <button class="page-busy" id="pageBusy" type="button" hidden><i class="page-busy-spin"></i><span></span></button>
     <span class="update-wrap">
       <button class="update" id="update" hidden>
@@ -133,6 +137,7 @@
   <button type="button" data-cap="close" data-tt="Close" tabindex="-1">&#xE8BB;</button>
 </div>
 
+<button type="button" class="text" id="panelBack" hidden>‹ 返回</button>
 <nav class="ptabs" id="ptabs" hidden>
   <button type="button" data-ptab="agents"><span data-t>Agents</span><em id="ptabN"></em></button>
   <button type="button" data-ptab="art" data-feature="library"><span data-t>Artifacts</span></button>
@@ -804,6 +809,9 @@
 <script src="plugins/otel/i18n.js"></script>
 <script src="plugins/routing/purposes.js"></script>
 <script src="app.js"></script>
+<script src="provcombo.js"></script>
+<script src="pmfolder.js"></script>
+<script src="privacymodel.js"></script>
 <script src="plugins.js"></script>
 <script src="pluginpages.js"></script>
 <script src="context.js"></script>

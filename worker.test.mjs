@@ -1,12 +1,40 @@
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { webcrypto } from "node:crypto";
-import { attachPanel } from "./bridge.mjs";
+import { attachPanel, permitted } from "./bridge.mjs";
 import assert from "node:assert/strict";
 import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs/promises";
 import child from "node:child_process";
+import { EventEmitter } from "node:events";
 import activate, { aggregate, statusItems, deactivate } from "./worker.mjs";
+
+test("detail requests respect endpoint and method boundaries", () => {
+  const reads = [
+    "masking/sent?key=123", "plugins/search?q=a%26b", "usage/requests/content?id=1",
+    "signin/abc-1", "groups/saved?period=today", "plugins/agents", "gateway/call?id=1",
+  ];
+  for (const path of reads) {
+    assert.equal(permitted(path, false), true, path);
+    assert.equal(permitted(path, true), false, path);
+  }
+  for (const path of ["agents-off", "sessions/reads"]) {
+    assert.equal(permitted(path, true), true, path);
+    assert.equal(permitted(path, false), true, path);
+  }
+  const writes = [
+    "provider/key", "provider/save", "groups/save", "masking/values", "plugins/add",
+    "signin/abc-1/callback", "groups/replay", "provider/models", "masking/preview",
+  ];
+  for (const path of writes) {
+    assert.equal(permitted(path, true), true, path);
+    assert.equal(permitted(path, false), false, path);
+  }
+  for (const path of ["window/quit", "plugins/../window/quit", "signin/export", "provider/key#fragment"]) {
+    assert.equal(permitted(path, true), false, path);
+    assert.equal(permitted(path, false), false, path);
+  }
+});
 
 const account = (user, remaining, plan = "team") => ({
   provider: "codex",
@@ -43,6 +71,42 @@ test("侧栏读取省略 undefined 字段，写入保留 JSON 请求体", async 
   const body = JSON.stringify({ model: "demo" });
   await window.fetch("api/set", { method: "POST", body });
   assert.deepEqual(calls, [{ path: "state" }, { path: "usage/quotas" }, { path: "set", body }]);
+});
+
+test("跳转保留目标和编码参数，普通主窗口没有目标", async () => {
+  const calls = [];
+  const plugin = { async request(name, target) { calls.push([name, { ...target }]); } };
+  const window = { orca: { plugin }, fetch, addEventListener() {} };
+  const boot = await fs.readFile(new URL("./magpie/boot.js", import.meta.url), "utf8");
+  runInNewContext(boot, {
+    window, document: { addEventListener() {} }, crypto: webcrypto, URLSearchParams, Response, setInterval() {},
+  });
+  await window.fetch("api/window/main");
+  const pages = [];
+  window.openPanelPage = async target => {
+    if (target.view === "settings") return false;
+    pages.push({ ...target });
+    return true;
+  };
+  await window.fetch("api/window/main?view=providers&edit=a%2Bb%26c");
+  await window.fetch("api/window/main?view=usage&tab=requests&provider=x&computer=y");
+  await window.fetch("api/window/main?view=groups&newgroup=demo%2Fabc");
+  await window.fetch("api/window/main?view=plugins&q=test%2Bname");
+  await window.fetch("api/window/main?view=masking&key=123");
+  await window.fetch("api/window/main?view=gateway&connect=1");
+  await window.fetch("api/window/main?view=settings");
+  assert.deepEqual(pages, [
+    { view: "providers", edit: "a+b&c" },
+    { view: "usage", tab: "requests", provider: "x", computer: "y" },
+    { view: "groups", newgroup: "demo/abc" },
+    { view: "plugins", q: "test+name" },
+    { view: "masking", key: "123" },
+    { view: "gateway", connect: "1" },
+  ]);
+  assert.deepEqual(calls, [["open", {}], ["open", { view: "settings" }]]);
+  window.openPanelPage = async () => { throw Error("模拟跳转失败"); };
+  assert.equal((await window.fetch("api/window/main?view=plugins")).status, 502);
+  assert.equal(calls.length, 2);
 });
 
 test("多个侧栏共享服务，分段读取路由，最后一个关闭才退出", async (t) => {
@@ -182,6 +246,19 @@ test("模拟 Worker 启动、合并刷新和离线恢复", async (t) => {
     log: () => {},
   });
   const state = await actions.state();
+  const launches = [];
+  t.mock.method(child, "spawn", (_program, args) => {
+    launches.push(args);
+    const process = new EventEmitter();
+    process.unref = () => {};
+    queueMicrotask(() => process.emit("spawn"));
+    return process;
+  });
+  syncBuiltinESMExports();
+  await Promise.all([actions.open(), actions.open({ view: "routing" }), actions.open({ view: "groups" })]);
+  assert.ok((await actions.open({ view: "--help" })).error);
+  assert.ok((await actions.open({ view: "providers", edit: "a+b&c" })).warning);
+  assert.deepEqual(launches, [["gui"], ["gui", "routing"], ["gui", "groups"], ["gui", "providers"]]);
   assert.equal(state.groups.length, 1);
   assert.equal(Object.values(items).filter((v) => v.visible).length, 1);
   await Promise.all([actions.click(), actions.refresh(), actions.refresh()]);

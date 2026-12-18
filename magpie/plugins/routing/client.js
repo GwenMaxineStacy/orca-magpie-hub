@@ -3932,6 +3932,7 @@ function routingPage(part) {
   // goTo makes what names a routing a way to where it is set: a provider's
   // own under Several accounts or keys, a group's its card
   function goTo(e, go, name) {
+    if (document.body.classList.contains("panel")) return;
     e.classList.toggle("rt-go", !!go);
     if (go) {
       const title = t("Change how {name} routes", { name });
@@ -3970,7 +3971,7 @@ function routingPage(part) {
   // every name opens marks is plain words, no underline, no hover, and a
   // click on it does what a click on the words around it does. Each keeps
   // where it leads (data-to, data-to-title) for when it is On again.
-  const linksOff = () => document.documentElement.dataset.nameLinks === "off";
+  const linksOff = () => document.body.classList.contains("panel") || document.documentElement.dataset.nameLinks === "off";
   // dress: a name a way to its settings (.rt-open, a button with its
   // title) while it leads somewhere and the names are links; plain words
   // otherwise
@@ -4632,7 +4633,7 @@ function routingPage(part) {
       // what masking kept from the vendor, its record a click away
       if ((r.masked?.n || r.masked?.warned || r.masked?.unread) && !rp) logHead.append(maskedBadge(r.masked));
       logHead.append(el("span", "grow"));
-      if (!rp && r.done) {
+      if (!pBox && !rp && r.done) {
         const usage = el("button", "text", t("View usage"));
         usage.dataset.feature = "usage"; // it opens on the Usage page
         usage.onclick = () => window.openUsageRoute(logR);
@@ -4651,7 +4652,7 @@ function routingPage(part) {
           logHead.append(from);
         }
       }
-      if (pinned && !rp) {
+      if (!pBox && pinned && !rp) {
         const live = el("button", "text", t("Back to live"));
         live.onclick = () => { if (day) lookAt(""); else { pinned = null; followListed(); } };
         logHead.append(live);
@@ -5083,7 +5084,7 @@ function routingPage(part) {
       if (c === "aside stood") li.prepend(movedTag(r), " ");
       if (c === "swap") li.prepend(swapTag(tr), " ");
       if (c === "aside time") li.replaceChildren(timeElement(tr));
-      if (c === "aside held") li.append(" ", ...heldActions(tr.model));
+      if (c === "aside held" && !pBox) li.append(" ", ...heldActions(tr.model));
       if (c === "aside fallback-none") li.append(" ", fallbackAction(tr.model));
       return li;
     }));
@@ -5117,7 +5118,8 @@ function routingPage(part) {
     const b = el("button", "link", t("Set a fallback"));
     b.onclick = async () => {
       advanced = { of: id, open: true };
-      await toProvider(id);
+      if (pBox) await openProvider(id, { advanced: true });
+      else await toProvider(id);
       // an editor first drawn waits for advgroups.js (app.js advMod)
       await advMod();
       if (editing !== id) return;
@@ -5151,7 +5153,12 @@ function routingPage(part) {
   // the pointer, and the stage and its story change above it (it used to
   // go up to the stage, which read as the page jumping to its top)
   function pick(r) {
-    pinned = !day && r.id === newest()?.id ? null : r;
+    const detail = pBox && document.querySelector("dialog.route-detail[open]");
+    if (detail) {
+      detail.setAttribute("aria-label", t("Routing") + " #" + r.id);
+      detail.dataset.request = r.id;
+    }
+    pinned = !pBox && !day && r.id === newest()?.id ? null : r;
     awayAt = 0;
     if (rp) { rp = null; rbar.hidden = true; }
     stopPlays();
@@ -7818,6 +7825,7 @@ function routingPage(part) {
   // Discord, 10-28). Back to none, the pick stays.
   let awayAt = 0, blurred = false; // the newest request when the reader left a pick; 0 while with it
   function leftPick() {
+    if (pBox) return;
     if (pinned && !day && !rp && !awayAt) awayAt = newest()?.id || 1;
   }
   // backToPick: the reader is back; done, it was the last word on this
@@ -8003,7 +8011,7 @@ function routingPage(part) {
           // as a filter that leaves it out does: the stage stayed on one
           // provider's request for hours while every request since went to
           // another (#1389, Creat55)
-          else if (pinned && !day) {
+          else if (pinned && !day && !pBox) {
             pinned = null;
             cur = newest();
             if (cur) { sync(true); say(affWhy(cur, true) || ruleWhy(cur, true) || firstWhy(cur)); }
@@ -15185,12 +15193,42 @@ function routingPage(part) {
   // names another), how it ended and when; today's calls and tokens over
   // them, from the Usage page's count, and between the two a small stage:
   // the agents that asked lately, magpie, and where their requests went,
-  // each new request a dot flying there and back. A click opens the
-  // window's Routing page on that request; nothing here moves the panel's
-  // scroll.
+  // each new request a dot flying there and back.
   const pBox = document.body.classList.contains("panel") ? $("#panelRouting") : null;
   if (pBox) pBox.hidden = false;
-  const P_ROWS = 6;
+  function openPanelRequest(id) {
+    if (document.querySelector("dialog.route-detail")) return;
+    const route = routes.get(id);
+    if (!route) return;
+    const view = $("#view-routing");
+    const dialog = el("dialog", "route-detail");
+    const back = el("button", "text", "‹ " + t("Routing"));
+    back.type = "button";
+    back.onclick = () => dialog.close();
+    dialog.setAttribute("aria-label", t("Routing") + " #" + id);
+    const marker = document.createComment("routing");
+    view.before(marker);
+    dialog.append(back, view);
+    document.body.append(dialog);
+    dialog.onclose = () => {
+      if (dialog.dataset.suspended) {
+        delete dialog.dataset.suspended;
+        return;
+      }
+      if (depthPick.classList.contains("open")) closeProtoMenu();
+      view.hidden = true;
+      marker.replaceWith(view);
+      dialog.remove();
+      pinned = null;
+      cur = newest();
+      const origin = prRows.get(Number(dialog.dataset.request)) || prRows.get(id);
+      origin?.focus({ preventScroll: true });
+    };
+    view.hidden = false;
+    dialog.showModal();
+    view.scrollTop = 0;
+    pick(route);
+  }
   let today = null, todayAt = 0;
   const pShown = () => pBox && document.body.dataset.ptab === "routing";
   let pStale = false; // a draw skipped while the panel was hidden
@@ -15476,7 +15514,7 @@ function routingPage(part) {
     if (!pBox) return;
     if (counted && (!todayAt || performance.now() - todayAt > 5e3)) loadToday();
     let picks = panelPicks();
-    const rs = [...routes.values()].sort((a, b) => b.id - a.id).slice(0, P_ROWS);
+    const rs = [...routes.values()].sort((a, b) => b.id - a.id);
     const shape = [offMsg, loaded, rs.length, picks?.childElementCount || 0, !!today].join("|");
     if (document.hidden && shape === pShape) { pStale = true; return; }
     pStale = false;
@@ -15518,23 +15556,20 @@ function routingPage(part) {
       }));
       out.push(prList);
     }
-    for (const id of prRows.keys()) if (!rs.some((r) => r.id === id)) prRows.delete(id);
+    for (const id of prRows.keys()) if (!routes.has(id)) prRows.delete(id);
     prKids(pBox, out);
     if (v.scrollTop !== keep) v.scrollTop = keep;
     pDraw();
     pWake();
     fit();
   }
-  // pGhost holds the tab's place while the trace is on its way: the stage
-  // and P_ROWS requests, laid out as they will be and drawn as skeletons,
-  // so the panel, fitted to its tallest tab, doesn't grow when they come
-  // (CyberCaius on Discord). A shorter skeleton had the panel grow on the
-  // first open, and a scrollbar show till it did.
+  // Only the loading placeholder needs a row count.
   function pGhost() {
     const stage = el("div", "skeleton pr-ghost");
     stage.append(el("div", "pr-stage"));
     const list = el("div", "pr-list");
-    for (let i = 0; i < P_ROWS; i++) {
+    const rowsShown = Math.ceil((pBox.clientHeight || innerHeight) / 48);
+    for (let i = 0; i < rowsShown; i++) {
       const row = el("span", "pr-req");
       const asked = el("span", "pr-a");
       asked.append(el("span", "pr-who", "\u00a0"), el("code", "m", "\u00a0"));
@@ -15628,7 +15663,7 @@ function routingPage(part) {
     line.append(to, el("span", "meta", meta.join(" · ")));
     b.append(asked, when, line);
     b.title = reqTitle(r, how, tr);
-    b.onclick = (e) => { api("window/main?view=routing&req=" + r.id, {}); e.currentTarget.blur(); };
+    b.onclick = () => openPanelRequest(r.id);
     return b;
   }
 

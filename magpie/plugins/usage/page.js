@@ -2669,6 +2669,29 @@ const LED_UNLEND = {
 const ledOwn = (k) => ledLent.delete(k);
 
 let ledRouteInfo = null, ledBeforeRoute = null;
+function panelUsageFilters(target) {
+  ledRouteOff();
+  for (const reset of Object.values(LED_UNLEND)) reset();
+  ledLent.clear();
+  ledOffset = 0;
+  ledReq = ledger = null;
+  ledAccount = "";
+  ledFailed = ledRetried = false;
+  usageTab = target.tab === "usage" ? "usage" : "requests";
+  quotaFocus = usageTab === "usage" ? target.card || target.provider || "" : "";
+  usagePeek = quotaFocus;
+  quotaFocusUntil = performance.now() + 5000;
+  period = target.period && keptPeriod(target.period) ? target.period : "today";
+  ledProvider = target.provider || "";
+  ledComputer = target.computer || "";
+  ledAgent = target.agent || "";
+  ledDay = target.day || "";
+  ledPurpose = target.purpose || "";
+  ledVia = ["through", "direct", "reported"].includes(target.via) ? target.via : "";
+  for (const key of ["provider", "computer", "agent", "day", "purpose", "via"]) {
+    if (target[key]) ledLent.add(key);
+  }
+}
 window.openUsageRoute = (route) => {
   if (!ledBeforeRoute) ledBeforeRoute = { period, ledOffset, ledPurpose, ledAgent, ledProvider, ledAccount, ledCallerKey, ledFailed, ledRetried, ledQuery, ledModel, ledComputer, ledDay, ledVia, lent: [...ledLent] };
   ledRoute = route.id;

@@ -97,6 +97,9 @@ body.panel .top #openMain:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
+body.panel .top .actions { align-items: center; min-width: 0; }
+body.panel .top .actions .icon { flex-shrink: 0; }
+body.panel .top #pqAge { overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
 body.panel .actions .prof-btn { margin: 0; }
 body.panel .actions .prof-btn em.cur { max-width: 12vw; }
 body.panel .profiles.open { transform-origin: right top; }

@@ -2,6 +2,7 @@ import { attachPanel } from "./bridge.mjs";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { focusMagpie } from "./foreground.mjs";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 
@@ -9,6 +10,7 @@ const program = join(homedir(), "AppData/Local/Programs/magpie/magpie.exe");
 const settings = join(homedir(), ".config/magpie/settings.json");
 // Magpie v0.1.6636 internal/provider/{subscription_usage,presets}.go
 const labels = {
+  "agy-quota": "AGY",
   codex: "GPT",
   "chatgpt-api": "GPT API",
   claude: "Claude",
@@ -219,12 +221,15 @@ export function statusItems(state) {
     const periods = g.provider === "codex" && g.kind === "subscription"
       ? g.windows.filter((w) => w.name === "5 小时" || w.name === "7 天")
       : [];
+    const agy = g.provider === "agy-quota";
+    const weekly = agy && g.windows.find(w => /^Gemini\s*·\s*7d$/i.test(w.name));
+    if (weekly) periods.push(weekly);
     const display = periods.length
       ? periods.map((w) => w.remaining + "%").join(" ")
-      : g.value;
+      : agy ? "—" : g.value;
     const value = periods.length
       ? Math.min(...periods.map((w) => w.remaining))
-      : g.windows[0]?.remaining;
+      : agy ? undefined : g.windows[0]?.remaining;
     const label = statusLabel(g, groups);
     const warnings = g.accounts.filter((a) => a.error).length;
     const details = g.windows.map((w) => {
@@ -406,6 +411,8 @@ export default function activate(orca) {
           });
         });
         background();
+        if (process.platform === "win32" && !(await focusMagpie(program)))
+          return { warning: "已启动 Magpie，未能确认主窗口位于前台。" };
         if (Object.keys(target).some(key => key !== "view"))
           return { warning: "已请求打开对应页面。请在 Magpie 中选择具体条目或筛选条件。" };
         return {};

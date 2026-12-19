@@ -402,6 +402,20 @@ const pngIcons = new Set(["aigocode", "crush", "zcode", "alma", "hanako", "cindy
 
 // lazy: a picture in a long list (Plugins' rows) is asked for near the
 // screen: each SVG an <img> draws is a ~0.6 MB webview document, kept (#909)
+const iconRequests = new Map();
+function cachedIcon(file) {
+  if (!iconRequests.has(file)) {
+    const pending = fetch("api/icons/" + encodeURIComponent(file))
+      .then(response => response.json())
+      .then(({ src }) => {
+        if (!src) throw Error("Missing icon");
+        return src;
+      })
+      .finally(() => iconRequests.delete(file));
+    iconRequests.set(file, pending);
+  }
+  return iconRequests.get(file);
+}
 function icon(name, lazy) {
   const kept = keptIcons?.get(name || "")?.shift();
   if (kept) { kept.removeAttribute("title"); return kept; }
@@ -416,12 +430,18 @@ function icon(name, lazy) {
     // a picture the user gave their own provider
     const img = el("img");
     if (lazy) img.loading = "lazy";
-    img.src = "api/icons/" + encodeURIComponent(name.slice(5));
     img.alt = "";
     img.draggable = false;
-    img.onerror = () => e.replaceWith(icon("generic"));
+    const fallback = () => {
+      const agy = e.closest('[data-provider="agy-quota"]');
+      e.replaceWith(icon(agy ? "antigravity-color" : "generic"));
+    };
+    img.onerror = fallback;
     e.append(img);
-    toneCheck(img);
+    cachedIcon(name.slice(5)).then(src => {
+      img.src = src;
+      toneCheck(img);
+    }, fallback);
     return e;
   }
   // a URL: the server keeps pictures (file:…), never the page
@@ -17946,7 +17966,9 @@ function panelQuotaCard(q, first = false) {
     return card;
   }
   // when the windows begun start again: the first bare, the others by name
-  const begun = ws.filter((w) => w.resetsAt && w.used > 0);
+  const agy = q.provider === "agy-quota";
+  const primary = agy ? ws.find(w => /^Gemini\s*·\s*7d$/i.test(w.name)) : ws[0];
+  const begun = agy ? (primary?.resetsAt ? [primary] : []) : ws.filter((w) => w.resetsAt && w.used > 0);
   const say = el("span", "pq-say", begun.length
     ? begun.map((w, i) => {
       const at = new Date(w.resetsAt);
@@ -17958,7 +17980,11 @@ function panelQuotaCard(q, first = false) {
     : ws.some((w) => w.used > 0 || w.notReadSince) ? "" : t("Not used yet"));
   // the first window's own pace too, while its line is drawn and the
   // deadline named is that window's alone (#2079)
-  const line = quotaRange !== "off" && begun.length === 1 && begun[0] === ws[0] && !ws[0].tiers ? quotaWindowLine(q, ws[0]) : null;
+  if (agy) {
+    if (!begun.length) say.textContent = "—";
+    say.prepend("Gemini 7d · ");
+  }
+  const line = quotaRange !== "off" && begun.length === 1 && begun[0] === primary && !primary.tiers ? quotaWindowLine(q, primary) : null;
   const pace = line ? quotaEtaText(line, Date.now()) : "";
   if (pace) say.append(el("span", "pq-pace", " · " + pace));
   card.append(pqLine(say, q));
@@ -17993,8 +18019,7 @@ function panelQuotaCard(q, first = false) {
   // is left on it, not only on the Usage page (apple_test_src on X)
   if (wallets) card.append(el("span", "pq-sub", wallets));
   if (balance) card.append(balance);
-  // the first window's cycle, a thin line under the card (#651)
-  const spark = ws[0] && !ws[0].tiers ? quotaSpark(q, ws[0]) : null;
+  const spark = primary && !primary.tiers ? quotaSpark(q, primary) : null;
   if (spark) card.append(spark);
   if (q.asOf) card.append(el("span", "pq-sub pq-asof", asOfText(q, true)));
   if (q.resets?.count && resetsShown()) {

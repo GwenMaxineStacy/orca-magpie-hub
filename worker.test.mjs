@@ -9,6 +9,29 @@ import child from "node:child_process";
 import { EventEmitter } from "node:events";
 import activate, { aggregate, statusItems, deactivate } from "./worker.mjs";
 
+test("AGY 底栏和告警只取 Gemini 周额度", () => {
+  const windows = [
+    { name: "Gemini · 5h", remaining: 1 },
+    { name: "Claude & GPT · 7d", remaining: 80 },
+  ];
+  const item = { provider: "agy-quota", kind: "subscription", name: "agy", windows };
+  const current = () => statusItems({ groups: aggregate([item], []), online: true })[0];
+  assert.equal(current().text, "AGY —");
+  windows.push({ name: "Gemini · 7d", remaining: 83.5 });
+  assert.equal(current().text, "AGY 83.5%");
+  assert.equal(current().tone, "neutral");
+  windows[2].remaining = 0;
+  assert.equal(current().tone, "danger");
+});
+
+test("缓存图标只接受 Magpie 的只读图片路径", () => {
+  const path = "icons/0123456789abcdef.svg";
+  assert.equal(permitted(path, false), true);
+  assert.equal(permitted(path, true), false);
+  assert.equal(permitted(path + "?url=x", false), false);
+  assert.equal(permitted("icons/../settings.json", false), false);
+});
+
 test("detail requests respect endpoint and method boundaries", () => {
   const reads = [
     "masking/sent?key=123", "plugins/search?q=a%26b", "usage/requests/content?id=1",

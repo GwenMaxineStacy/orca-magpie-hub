@@ -51,6 +51,7 @@ const writes = new Set([
 export function permitted(path, write) {
   if (typeof path !== "string" || /[#\\\s]/.test(path)) return false;
   const name = path.split("?")[0];
+  if (/^icons\/[a-f0-9]{16}\.(svg|png|ico|webp|jpg|jpeg|gif)$/i.test(path)) return !write;
   if (/^signin\/[\w-]+\/(callback|cancel)$/.test(name)) return write;
   if (!write && /^signin\/[\w-]+$/.test(name) && !writes.has(name) && name !== "signin/export") return true;
   return (write ? writes : reads).has(name) || /^agent-models\/[\w-]+$/.test(name);
@@ -112,7 +113,17 @@ export function attachPanel(orca, program, start = startWeb) {
     const response = await web.request(path, body);
     const result = { status: response.status, reading: response.headers.get("X-Magpie-Reading") };
     // Orca caps a reply at 1 MiB. Split long traces before JSON escaping.
-    let text = await response.text();
+    let text;
+    if (path.startsWith("icons/") && response.ok && body === undefined) {
+      const formats = { svg: "svg+xml", png: "png", ico: "x-icon", webp: "webp", jpg: "jpeg", jpeg: "jpeg", gif: "gif" };
+      const format = formats[path.split(".").pop().toLowerCase()];
+      if (!format) return { status: 415, text: "{}" };
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.length > 2097152) return { status: 413, text: "{}" };
+      text = JSON.stringify({ src: "data:image/" + format + ";base64," + bytes.toString("base64") });
+    } else {
+      text = await response.text();
+    }
     if (response.ok && path.split("?")[0] === "gateway/trace") {
       const trace = JSON.parse(text);
       for (const route of trace.routes || []) {

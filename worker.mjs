@@ -282,6 +282,27 @@ export function statusItems(state) {
   return items;
 }
 
+export function statusSegments(items) {
+  if (items.length < 5) return items;
+  const segments = [];
+  const suffix = " · 点击刷新全部额度";
+  for (const item of items) {
+    const text = item.text.replace(/^WB AI /, "WBAI ").replace(/^(GPT|WBAI|AGY|百炼|DS) (?=[¥$€£\d])/, "$1");
+    const previous = segments.at(-1);
+    if (previous && previous.tone === item.tone && previous.tooltip.endsWith(suffix) &&
+        previous.text.length + text.length + 1 <= 64) {
+      const tooltip = previous.tooltip.slice(0, -suffix.length) + " | " + item.tooltip;
+      if (tooltip.length <= 256) {
+        previous.text += " " + text;
+        previous.tooltip = tooltip;
+        continue;
+      }
+    }
+    segments.push({ ...item, text });
+  }
+  return segments;
+}
+
 // Adapted from Magpie Usage's readings.js. Cached input is separate from fresh input.
 let origin = "http://127.0.0.1:3425";
 async function discover() {
@@ -317,7 +338,7 @@ export default function activate(orca) {
   const ready = discover();
   let retryQuota = false;
   async function publish() {
-    const items = statusItems(state);
+    const items = statusSegments(statusItems(state));
     for (let index = 0; index < 8 && !stopped; index++) {
       const id = "quota-" + index;
       const patch = items[index] ? { id, visible: true, ...items[index] } : { id, visible: false };

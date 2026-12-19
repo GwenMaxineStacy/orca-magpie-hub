@@ -7,7 +7,25 @@ import { syncBuiltinESMExports } from "node:module";
 import fs from "node:fs/promises";
 import child from "node:child_process";
 import { EventEmitter } from "node:events";
-import activate, { aggregate, statusItems, deactivate } from "./worker.mjs";
+import activate, { aggregate, statusItems, statusSegments, deactivate } from "./worker.mjs";
+
+test("五项额度压缩间距，保留 DS 完整金额、明细和独立告警色", () => {
+  const items = ["GPT 70.1% 30.3%", "WB AI 100%", "AGY 87.9%", "百炼 8.5%", "DS ¥76.77"]
+    .map((text, index) => ({
+      text,
+      tooltip: text + " · 点击刷新全部额度",
+      tone: index === 2 || index === 3 ? "warning" : "neutral",
+    }));
+  const segments = statusSegments(items);
+  assert.deepEqual(segments.map(item => item.text), ["GPT70.1% 30.3% WBAI100%", "AGY87.9% 百炼8.5%", "DS¥76.77"]);
+  assert.deepEqual(segments.map(item => item.tone), ["neutral", "warning", "neutral"]);
+  for (const item of items) assert.ok(segments.some(segment => segment.tooltip.includes(item.text)));
+  assert.equal(statusSegments(items.slice(0, 4))[0].text, "GPT 70.1% 30.3%");
+  const long = items.map(item => ({ ...item, tooltip: "x".repeat(200) + " · 点击刷新全部额度" }));
+  const separate = statusSegments(long);
+  assert.deepEqual(separate.map(item => item.text), ["GPT70.1% 30.3%", "WBAI100%", "AGY87.9%", "百炼8.5%", "DS¥76.77"]);
+  assert.deepEqual(separate.map(item => item.tooltip), long.map(item => item.tooltip));
+});
 
 test("AGY 底栏和告警只取 Gemini 周额度", () => {
   const windows = [

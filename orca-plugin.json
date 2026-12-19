@@ -15,7 +15,7 @@
     }
   ],
   "description": "在 Orca 侧栏管理 Magpie 账号、查看额度和用量、追踪请求路由。支持查看密钥与脱敏原文、安装插件。Windows 本机运行。 Manage Magpie accounts, check quotas and trace requests in Orca. Can reveal keys and original values and install plugins. Runs locally on Windows.",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "engines": {
     "orca": ">=1.4.300"
   },
